@@ -1530,7 +1530,7 @@ export default function StaffDashboardPage() {
       {/* APPLICANT DETAILS FULL MODAL */}
       {selectedApplicant && (
         <div className="fixed inset-0 z-40 bg-black/85 backdrop-blur-md flex items-center justify-center p-2 sm:p-4 overflow-y-auto">
-          <div className="bg-[#0b1633] border border-blue-900/70 rounded-2xl w-full max-w-4xl max-h-[95vh] flex flex-col shadow-2xl overflow-hidden text-slate-200">
+          <div className="bg-[#0b1633] border border-blue-900/70 rounded-2xl w-full max-w-5xl xl:max-w-6xl max-h-[95vh] flex flex-col shadow-2xl overflow-hidden text-slate-200">
             
             {/* Modal Header */}
             <div className="p-4 bg-[#081024] border-b border-blue-900/60 flex items-center justify-between">
@@ -1680,15 +1680,15 @@ export default function StaffDashboardPage() {
                         />
                       </div>
                     </div>
-                    <div className="pt-3.5 border-t border-blue-900/40 flex items-center justify-between">
+                    <div className="pt-3.5 border-t border-blue-900/40 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
                       <span className="text-[11px] text-slate-400">ব্যক্তিগত তথ্যে পরিবর্তন করলে সেভ করুন:</span>
                       <button
                         type="button"
                         onClick={handleSaveAllApplicantInfo}
                         disabled={savingApplicantDetails}
-                        className="px-3.5 py-1.5 rounded-lg bg-blue-600 hover:bg-blue-500 text-white font-bold text-xs flex items-center space-x-1.5 transition-all shadow-md disabled:opacity-50"
+                        className="px-4 py-2 rounded-lg bg-blue-600 hover:bg-blue-500 text-white font-bold text-xs flex items-center justify-center space-x-1.5 transition-all shadow-md disabled:opacity-50 flex-shrink-0"
                       >
-                        <Save size={13} />
+                        <Save size={14} />
                         <span>{savingApplicantDetails ? 'সেভ হচ্ছে...' : 'ব্যক্তিগত তথ্য সেভ করুন'}</span>
                       </button>
                     </div>
@@ -1712,7 +1712,7 @@ export default function StaffDashboardPage() {
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 text-xs">
                       <div className="bg-blue-600/20 border border-blue-500/50 rounded-xl p-3 flex flex-col justify-between shadow-sm">
                         <span className="text-[10px] text-blue-300 font-semibold uppercase">ID Number</span>
-                        <span className="font-mono font-black text-lg text-blue-400 mt-1">
+                        <span className="font-mono font-bold text-xs text-blue-300 mt-1 break-all select-all leading-tight" title={selectedApplicant.user?.id || selectedApplicant.userId}>
                           {selectedApplicant.user?.id || selectedApplicant.userId}
                         </span>
                       </div>
@@ -1747,16 +1747,16 @@ export default function StaffDashboardPage() {
                         />
                       </div>
                     </div>
-                    <div className="pt-2.5 border-t border-blue-900/40 flex items-center justify-between">
+                    <div className="pt-2.5 border-t border-blue-900/40 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
                       <span className="text-[11px] text-amber-300/80">ফোন ও পাসওয়ার্ড পরিবর্তন করলে সেভ করুন:</span>
                       <button
                         type="button"
                         onClick={handleSaveAllApplicantInfo}
                         disabled={savingApplicantDetails}
-                        className="px-3 py-1.5 rounded-lg bg-amber-600 hover:bg-amber-500 text-white font-bold text-xs flex items-center space-x-1.5 transition-all shadow-md disabled:opacity-50"
+                        className="px-4 py-2 rounded-lg bg-amber-600 hover:bg-amber-500 text-white font-bold text-xs flex items-center justify-center space-x-1.5 transition-all shadow-md disabled:opacity-50 flex-shrink-0"
                       >
-                        <Save size={13} />
-                        <span>{savingApplicantDetails ? 'সেভ হচ্ছে...' : 'লগইন তথ্য ও ফোন নম্বর সেভ করুন'}</span>
+                        <Save size={14} />
+                        <span>{savingApplicantDetails ? 'সেভ হচ্ছে...' : 'লগইন তথ্য সেভ করুন'}</span>
                       </button>
                     </div>
                   </div>
@@ -1772,12 +1772,15 @@ export default function StaffDashboardPage() {
                   </span>
                 </div>
 
-                <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 text-xs">
-                  {/* Loan Amount */}
-                  <div className="bg-[#09132c] p-2.5 rounded-lg border border-blue-800/60 ring-1 ring-blue-500/20">
-                    <span className="text-blue-300 text-[10px] font-bold block">Loan Amount (লোন অংক ৳)</span>
-                    <div className="flex items-center space-x-1 mt-0.5">
-                      <span className="text-xs text-blue-400 font-bold">৳</span>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5 text-xs">
+                  {/* 1. Loan Amount */}
+                  <div className="bg-[#09132c] p-3 rounded-xl border border-blue-800/70 focus-within:border-cyan-400 focus-within:ring-1 focus-within:ring-cyan-400/30 transition-all shadow-sm">
+                    <div className="flex items-center justify-between mb-1.5">
+                      <span className="text-blue-300 text-xs font-bold">লোন অংক (Loan Amount)</span>
+                      <span className="text-[10px] text-blue-400 bg-blue-950/80 px-2 py-0.5 rounded font-mono font-bold border border-blue-800/40">BDT (৳)</span>
+                    </div>
+                    <div className="flex items-center bg-slate-900/90 rounded-lg border border-blue-900/60 px-3 py-2">
+                      <span className="text-base text-cyan-400 font-bold mr-2 select-none">৳</span>
                       <input
                         type="number"
                         value={editAmount}
@@ -1785,15 +1788,19 @@ export default function StaffDashboardPage() {
                           setEditAmount(e.target.value);
                           recalculateRepayment(e.target.value, editTenureMonths, editInterestRate, editOtherFee, includeReasonUpgrade, upgradeAmount);
                         }}
-                        className="bg-transparent font-mono font-bold text-white text-sm focus:outline-none w-full border-b border-blue-500/50"
+                        className="bg-transparent font-mono font-bold text-white text-base focus:outline-none w-full"
+                        placeholder="50000"
                       />
                     </div>
                   </div>
 
-                  {/* Tenure Months */}
-                  <div className="bg-[#09132c] p-2.5 rounded-lg border border-blue-800/60 ring-1 ring-blue-500/20">
-                    <span className="text-blue-300 text-[10px] font-bold block">Tenure (মেয়াদ - মাস)</span>
-                    <div className="flex items-center space-x-1 mt-0.5">
+                  {/* 2. Tenure Months */}
+                  <div className="bg-[#09132c] p-3 rounded-xl border border-blue-800/70 focus-within:border-cyan-400 focus-within:ring-1 focus-within:ring-cyan-400/30 transition-all shadow-sm">
+                    <div className="flex items-center justify-between mb-1.5">
+                      <span className="text-blue-300 text-xs font-bold">মেয়াদ (Tenure)</span>
+                      <span className="text-[10px] text-blue-400 bg-blue-950/80 px-2 py-0.5 rounded font-bold border border-blue-800/40">মাস</span>
+                    </div>
+                    <div className="flex items-center bg-slate-900/90 rounded-lg border border-blue-900/60 px-3 py-2">
                       <input
                         type="number"
                         value={editTenureMonths}
@@ -1801,16 +1808,20 @@ export default function StaffDashboardPage() {
                           setEditTenureMonths(e.target.value);
                           recalculateRepayment(editAmount, e.target.value, editInterestRate, editOtherFee, includeReasonUpgrade, upgradeAmount);
                         }}
-                        className="bg-transparent font-mono font-bold text-white text-sm focus:outline-none w-full border-b border-blue-500/50"
+                        className="bg-transparent font-mono font-bold text-white text-base focus:outline-none w-full"
+                        placeholder="12"
                       />
-                      <span className="text-xs text-slate-400 font-semibold flex-shrink-0">মাস</span>
+                      <span className="text-xs text-slate-400 font-bold flex-shrink-0 ml-1">মাস</span>
                     </div>
                   </div>
 
-                  {/* Interest Rate */}
-                  <div className="bg-[#09132c] p-2.5 rounded-lg border border-cyan-800/60 ring-1 ring-cyan-500/20">
-                    <span className="text-cyan-400 text-[10px] font-bold block">Interest Rate (% বার্ষিক)</span>
-                    <div className="flex items-center space-x-1 mt-0.5">
+                  {/* 3. Interest Rate */}
+                  <div className="bg-[#09132c] p-3 rounded-xl border border-cyan-800/70 focus-within:border-cyan-400 focus-within:ring-1 focus-within:ring-cyan-400/30 transition-all shadow-sm">
+                    <div className="flex items-center justify-between mb-1.5">
+                      <span className="text-cyan-300 text-xs font-bold">সুদের হার (Interest Rate)</span>
+                      <span className="text-[10px] text-cyan-400 bg-cyan-950/80 px-2 py-0.5 rounded font-bold border border-cyan-800/40">% বার্ষিক</span>
+                    </div>
+                    <div className="flex items-center bg-slate-900/90 rounded-lg border border-cyan-900/60 px-3 py-2">
                       <input
                         type="number"
                         step="0.1"
@@ -1819,17 +1830,21 @@ export default function StaffDashboardPage() {
                           setEditInterestRate(e.target.value);
                           recalculateRepayment(editAmount, editTenureMonths, e.target.value, editOtherFee, includeReasonUpgrade, upgradeAmount);
                         }}
-                        className="bg-transparent font-mono font-bold text-cyan-300 text-sm focus:outline-none w-full border-b border-cyan-500/50"
+                        className="bg-transparent font-mono font-bold text-cyan-300 text-base focus:outline-none w-full"
+                        placeholder="2.4"
                       />
-                      <span className="text-xs text-cyan-400 font-bold">%</span>
+                      <span className="text-sm text-cyan-400 font-bold flex-shrink-0 ml-1">%</span>
                     </div>
                   </div>
 
-                  {/* Other Fees */}
-                  <div className="bg-[#09132c] p-2.5 rounded-lg border border-amber-800/60 ring-1 ring-amber-500/20">
-                    <span className="text-amber-400 text-[10px] font-bold block">Other Fees (অন্যান্য ফি ৳)</span>
-                    <div className="flex items-center space-x-1 mt-0.5">
-                      <span className="text-xs text-amber-400 font-bold">৳</span>
+                  {/* 4. Other Fees */}
+                  <div className="bg-[#09132c] p-3 rounded-xl border border-amber-800/70 focus-within:border-amber-400 focus-within:ring-1 focus-within:ring-amber-400/30 transition-all shadow-sm">
+                    <div className="flex items-center justify-between mb-1.5">
+                      <span className="text-amber-300 text-xs font-bold">অন্যান্য ফি (Other Fees)</span>
+                      <span className="text-[10px] text-amber-400 bg-amber-950/80 px-2 py-0.5 rounded font-mono font-bold border border-amber-800/40">BDT (৳)</span>
+                    </div>
+                    <div className="flex items-center bg-slate-900/90 rounded-lg border border-amber-900/60 px-3 py-2">
+                      <span className="text-base text-amber-400 font-bold mr-2 select-none">৳</span>
                       <input
                         type="number"
                         value={editOtherFee}
@@ -1838,37 +1853,41 @@ export default function StaffDashboardPage() {
                           recalculateRepayment(editAmount, editTenureMonths, editInterestRate, e.target.value, includeReasonUpgrade, upgradeAmount);
                         }}
                         placeholder="0"
-                        className="bg-transparent font-mono font-bold text-amber-300 text-sm focus:outline-none w-full border-b border-amber-500/50"
+                        className="bg-transparent font-mono font-bold text-amber-300 text-base focus:outline-none w-full"
                       />
                     </div>
                   </div>
 
-                  {/* EMI per Month (Dynamic) */}
-                  <div className="bg-[#09132c] p-2.5 rounded-lg border border-amber-500/40 bg-gradient-to-br from-amber-950/20 to-[#09132c]">
-                    <div className="flex items-center justify-between">
-                      <span className="text-amber-400 text-[10px] font-bold">EMI per Month (মাসিক কিস্তি)</span>
-                      <span className="text-[9px] text-amber-500/80 font-mono">Dynamic</span>
+                  {/* 5. EMI per Month (Dynamic) */}
+                  <div className="bg-gradient-to-br from-amber-950/30 via-[#09132c] to-[#09132c] p-3 rounded-xl border border-amber-500/50 shadow-md">
+                    <div className="flex items-center justify-between mb-1.5">
+                      <span className="text-amber-400 text-xs font-extrabold">মাসিক কিস্তি (Monthly EMI)</span>
+                      <span className="text-[9px] text-amber-300 bg-amber-950 px-2 py-0.5 rounded-full font-mono font-bold border border-amber-500/40">
+                        ⚡ Dynamic
+                      </span>
                     </div>
-                    <div className="flex items-center space-x-1 mt-0.5">
-                      <span className="text-xs text-amber-400 font-bold">৳</span>
+                    <div className="flex items-center bg-slate-900/90 rounded-lg border border-amber-500/40 px-3 py-2">
+                      <span className="text-base text-amber-400 font-bold mr-2 select-none">৳</span>
                       <input
                         type="number"
                         step="0.01"
                         value={editMonthlyEmi}
                         onChange={(e) => setEditMonthlyEmi(e.target.value)}
-                        className="bg-transparent font-mono font-bold text-amber-300 text-sm focus:outline-none w-full border-b border-amber-500/30"
+                        className="bg-transparent font-mono font-black text-amber-300 text-base focus:outline-none w-full tracking-wide"
                       />
                     </div>
                   </div>
 
-                  {/* Total Repayment (Dynamic) */}
-                  <div className="bg-[#09132c] p-2.5 rounded-lg border border-emerald-500/40 bg-gradient-to-br from-emerald-950/20 to-[#09132c]">
-                    <div className="flex items-center justify-between">
-                      <span className="text-emerald-400 text-[10px] font-bold">Total Repayment (মোট পরিশোধ)</span>
-                      <span className="text-[9px] text-emerald-500/80 font-mono">Dynamic</span>
+                  {/* 6. Total Repayment (Dynamic) */}
+                  <div className="bg-gradient-to-br from-emerald-950/30 via-[#09132c] to-[#09132c] p-3 rounded-xl border border-emerald-500/50 shadow-md">
+                    <div className="flex items-center justify-between mb-1.5">
+                      <span className="text-emerald-400 text-xs font-extrabold">মোট পরিশোধ (Total Repayment)</span>
+                      <span className="text-[9px] text-emerald-300 bg-emerald-950 px-2 py-0.5 rounded-full font-mono font-bold border border-emerald-500/40">
+                        ⚡ Dynamic
+                      </span>
                     </div>
-                    <div className="flex items-center space-x-1 mt-0.5">
-                      <span className="text-xs text-emerald-400 font-bold">৳</span>
+                    <div className="flex items-center bg-slate-900/90 rounded-lg border border-emerald-500/40 px-3 py-2">
+                      <span className="text-base text-emerald-400 font-bold mr-2 select-none">৳</span>
                       <input
                         type="number"
                         value={editTotalRepayment}
@@ -1877,35 +1896,50 @@ export default function StaffDashboardPage() {
                           const t = Number(editTenureMonths) || 12;
                           if (t > 0) setEditMonthlyEmi(Number((Number(e.target.value) / t).toFixed(2)));
                         }}
-                        className="bg-transparent font-mono font-bold text-emerald-300 text-sm focus:outline-none w-full border-b border-emerald-500/30"
+                        className="bg-transparent font-mono font-black text-emerald-300 text-base focus:outline-none w-full tracking-wide"
                       />
                     </div>
                   </div>
 
-                  {/* Status Dropdown */}
-                  <div className="bg-[#09132c] p-2.5 rounded-lg border border-blue-900/40">
-                    <span className="text-slate-400 text-[10px] block font-semibold">Loan Status</span>
-                    <select
-                      value={editStatus}
-                      onChange={(e) => setEditStatus(e.target.value)}
-                      className="bg-transparent text-white font-bold text-xs focus:outline-none mt-1 cursor-pointer uppercase tracking-wider w-full"
-                    >
-                      <option value="approved" className="bg-slate-900 text-emerald-400">Approved</option>
-                      <option value="pending" className="bg-slate-900 text-amber-400">Pending</option>
-                      <option value="rejected" className="bg-slate-900 text-rose-400">Rejected</option>
-                    </select>
+                  {/* 7. Status Dropdown */}
+                  <div className="bg-[#09132c] p-3 rounded-xl border border-blue-800/70 shadow-sm">
+                    <div className="flex items-center justify-between mb-1.5">
+                      <span className="text-slate-300 text-xs font-bold">লোন স্ট্যাটাস (Status)</span>
+                      <span className={`text-[10px] px-2 py-0.5 rounded font-bold uppercase ${
+                        editStatus === 'approved' ? 'bg-emerald-950 text-emerald-400 border border-emerald-500/40' :
+                        editStatus === 'rejected' ? 'bg-rose-950 text-rose-400 border border-rose-500/40' :
+                        'bg-amber-950 text-amber-400 border border-amber-500/40'
+                      }`}>
+                        {editStatus || 'Pending'}
+                      </span>
+                    </div>
+                    <div className="bg-slate-900/90 rounded-lg border border-blue-900/60 px-3 py-1.5">
+                      <select
+                        value={editStatus}
+                        onChange={(e) => setEditStatus(e.target.value)}
+                        className="bg-transparent text-white font-extrabold text-sm focus:outline-none cursor-pointer uppercase tracking-wider w-full py-1"
+                      >
+                        <option value="approved" className="bg-slate-900 text-emerald-400 font-bold">Approved (অনুমোদিত)</option>
+                        <option value="pending" className="bg-slate-900 text-amber-400 font-bold">Pending (অপেক্ষমান)</option>
+                        <option value="rejected" className="bg-slate-900 text-rose-400 font-bold">Rejected (বাতিল)</option>
+                      </select>
+                    </div>
                   </div>
 
-                  {/* User Balance */}
-                  <div className="bg-[#09132c] p-2.5 rounded-lg border border-blue-900/40">
-                    <span className="text-slate-400 text-[10px] block font-semibold">User Balance (৳)</span>
-                    <div className="flex items-center space-x-1 mt-0.5">
-                      <span className="text-xs text-emerald-400 font-bold">৳</span>
+                  {/* 8. User Balance */}
+                  <div className="bg-[#09132c] p-3 rounded-xl border border-blue-800/70 shadow-sm">
+                    <div className="flex items-center justify-between mb-1.5">
+                      <span className="text-slate-300 text-xs font-bold">ইউজার ব্যালেন্স (User Balance)</span>
+                      <span className="text-[10px] text-emerald-400 bg-emerald-950/80 px-2 py-0.5 rounded font-mono font-bold border border-emerald-500/40">BDT (৳)</span>
+                    </div>
+                    <div className="flex items-center bg-slate-900/90 rounded-lg border border-blue-900/60 px-3 py-2">
+                      <span className="text-base text-emerald-400 font-bold mr-2 select-none">৳</span>
                       <input
                         type="number"
                         value={editBalance}
                         onChange={(e) => setEditBalance(e.target.value)}
-                        className="bg-transparent font-mono font-bold text-emerald-400 text-sm focus:outline-none w-full border-b border-emerald-500/30"
+                        className="bg-transparent font-mono font-bold text-emerald-400 text-base focus:outline-none w-full"
+                        placeholder="0"
                       />
                     </div>
                   </div>

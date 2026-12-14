@@ -30,12 +30,13 @@ function toClientData(record) {
 
 export async function GET(request) {
   try {
-    const { supabase, user } = await getAuthContext(request);
+    const { supabase, adminSupabase, user } = await getAuthContext(request);
+    const db = adminSupabase || supabase;
     const { searchParams } = new URL(request.url);
     const targetUserId = user?.id || searchParams.get('userId');
     if (!targetUserId) return unauthorizedResponse();
 
-    const { data, error } = await supabase
+    const { data, error } = await db
       .from('personal_info')
       .select('*')
       .eq('user_id', targetUserId)
@@ -43,7 +44,7 @@ export async function GET(request) {
 
     if (error) console.warn('Load personal info warning:', error.message);
 
-    const withUrls = await attachSignedDocumentUrls(supabase, data, PERSONAL_DOCUMENT_FIELDS);
+    const withUrls = await attachSignedDocumentUrls(db, data, PERSONAL_DOCUMENT_FIELDS);
     return NextResponse.json({ success: true, data: toClientData(withUrls) });
   } catch (error) {
     console.error('Load personal info error:', error);

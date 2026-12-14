@@ -25,12 +25,13 @@ function toClientLoan(loan) {
 
 export async function GET(request) {
   try {
-    const { supabase, user } = await getAuthContext(request);
+    const { supabase, adminSupabase, user } = await getAuthContext(request);
+    const db = adminSupabase || supabase;
     const { searchParams } = new URL(request.url);
     const targetUserId = user?.id || searchParams.get('userId');
     if (!targetUserId) return unauthorizedResponse();
 
-    const { data, error } = await supabase
+    const { data, error } = await db
       .from('loans')
       .select('*')
       .eq('user_id', targetUserId)
@@ -49,20 +50,21 @@ export async function POST(request) {
   try {
     const body = await request.json();
     const { purpose, amount, tenureMonths, userId } = body;
-    const { supabase, user, profile } = await getAuthContext(request);
+    const { supabase, adminSupabase, user, profile } = await getAuthContext(request);
+    const db = adminSupabase || supabase;
     const targetUserId = user?.id || userId;
     if (!targetUserId) return unauthorizedResponse();
 
     const [personalResult, nomineeResult, bankResult] = await Promise.all([
-      supabase.from('personal_info')
+      db.from('personal_info')
         .select('applicant_name, father_name, mother_name, nid_number')
         .eq('user_id', targetUserId)
         .maybeSingle(),
-      supabase.from('nominee_info')
+      db.from('nominee_info')
         .select('nominee_name, relationship, nominee_phone')
         .eq('user_id', targetUserId)
         .maybeSingle(),
-      supabase.from('bank_info')
+      db.from('bank_info')
         .select('method, account_number')
         .eq('user_id', targetUserId)
         .maybeSingle(),
@@ -119,7 +121,7 @@ export async function POST(request) {
     const totalRepayment = Math.round(numAmount + interestAmount);
     const monthlyEmi = Number((totalRepayment / numTenure).toFixed(2));
 
-    const { data, error } = await supabase
+    const { data, error } = await db
       .from('loans')
       .insert({
         user_id: targetUserId,

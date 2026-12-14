@@ -5,7 +5,8 @@ export const dynamic = 'force-dynamic';
 
 export async function POST(request) {
   try {
-    const { supabase, user } = await getAuthContext();
+    const { supabase, adminSupabase, user } = await getAuthContext(request);
+    const db = adminSupabase || supabase;
     const body = await request.json();
     const { slipImage, transactionId, loanId, noticeId, reason, amountToPay, description, userId } = body;
 
@@ -28,7 +29,7 @@ export async function POST(request) {
           const extension = contentType === 'image/jpeg' ? 'jpg' : (contentType.split('/')[1] || 'jpg');
           const path = `${effectiveUserId}/slip_${Date.now()}.${extension}`;
 
-          const { error: uploadError } = await supabase.storage
+          const { error: uploadError } = await db.storage
             .from('applicant-documents')
             .upload(path, bytes, {
               contentType,
@@ -36,11 +37,11 @@ export async function POST(request) {
             });
 
           if (!uploadError) {
-            const { data: signedData } = await supabase.storage
+            const { data: pubData } = db.storage
               .from('applicant-documents')
-              .createSignedUrl(path, 60 * 60 * 24 * 365); // 1 year
-            if (signedData?.signedUrl) {
-              finalSlipUrl = signedData.signedUrl;
+              .getPublicUrl(path);
+            if (pubData?.publicUrl) {
+              finalSlipUrl = pubData.publicUrl;
             }
           }
         } catch (uploadErr) {
@@ -53,7 +54,7 @@ export async function POST(request) {
     let targetNotice = null;
 
     if (noticeId) {
-      const { data: nById } = await supabase
+      const { data: nById } = await db
         .from('notices')
         .select('*')
         .eq('id', noticeId)
@@ -62,7 +63,7 @@ export async function POST(request) {
     }
 
     if (!targetNotice) {
-      const { data: latestNotices } = await supabase
+      const { data: latestNotices } = await db
         .from('notices')
         .select('*')
         .eq('user_id', effectiveUserId)
@@ -90,7 +91,7 @@ export async function POST(request) {
       payload.hasSlip = true;
       if (transactionId) payload.transactionId = transactionId;
 
-      await supabase
+      await db
         .from('notices')
         .update({
           message: JSON.stringify(payload)
@@ -109,7 +110,7 @@ export async function POST(request) {
         transactionId: transactionId || ''
       });
 
-      await supabase
+      await db
         .from('notices')
         .insert({
           user_id: effectiveUserId,

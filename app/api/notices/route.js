@@ -8,11 +8,12 @@ export async function GET(request) {
     const { searchParams } = new URL(request.url);
     const queryUserId = searchParams.get('userId');
 
-    const { supabase, user } = await getAuthContext();
+    const { supabase, adminSupabase, user } = await getAuthContext(request);
+    const db = adminSupabase || supabase;
     const effectiveUserId = user?.id || queryUserId;
     if (!effectiveUserId) return unauthorizedResponse();
 
-    const { data, error } = await supabase
+    const { data, error } = await db
       .from('notices')
       .select('id, user_id, loan_id, title, message, status, created_at')
       .eq('user_id', effectiveUserId)

@@ -5,12 +5,13 @@ export const dynamic = 'force-dynamic';
 
 export async function GET(request) {
   try {
-    const { supabase, user } = await getAuthContext(request);
+    const { supabase, adminSupabase, user } = await getAuthContext(request);
+    const db = adminSupabase || supabase;
     const { searchParams } = new URL(request.url);
     const targetUserId = user?.id || searchParams.get('userId');
     if (!targetUserId) return unauthorizedResponse();
 
-    const { data, error } = await supabase
+    const { data, error } = await db
       .from('bank_info')
       .select('*')
       .eq('user_id', targetUserId)

@@ -1,7 +1,7 @@
 import { NextResponse } from 'next/server';
 import { forbiddenResponse, getAuthContext, unauthorizedResponse } from '@/lib/api-auth';
 import {
-  attachSignedDocumentUrls,
+  attachDocumentUrls,
   NOMINEE_DOCUMENT_FIELDS,
   PERSONAL_DOCUMENT_FIELDS,
 } from '@/lib/supabase-storage';
@@ -112,6 +112,27 @@ function toClientNotice(notice) {
   };
 }
 
+async function fetchAllRows(db, table, selectCols = '*', orderCol = null, ascending = false) {
+  const pageSize = 1000;
+  let all = [];
+  let from = 0;
+
+  while (true) {
+    let query = db.from(table).select(selectCols).range(from, from + pageSize - 1);
+    if (orderCol) {
+      query = query.order(orderCol, { ascending });
+    }
+    const { data, error } = await query;
+    if (error) throw error;
+    if (!data || data.length === 0) break;
+    all = all.concat(data);
+    if (data.length < pageSize) break;
+    from += pageSize;
+  }
+
+  return all;
+}
+
 export async function GET(request) {
   try {
     const { supabase, adminSupabase, user, staffRole } = await getAuthContext(request);
@@ -119,54 +140,67 @@ export async function GET(request) {
     if (!user) return unauthorizedResponse();
     if (!staffRole) return forbiddenResponse();
 
-    const { data: loanRows, error: loanError } = await db
-      .from('loans')
-      .select('*')
-      .order('created_at', { ascending: false });
-    if (loanError) throw loanError;
+    // Fetch all tables in parallel using range pagination (avoids 1,000-row cap & .in() URL length limits)
+    const [
+      loanRows,
+      profileRows,
+      personalData,
+      nomineeData,
+      bankData,
+      noticeData,
+      staffRows,
+    ] = await Promise.all([
+      fetchAllRows(db, 'loans', '*', 'created_at', false),
+      fetchAllRows(db, 'profiles', 'id, full_name, phone, password, created_at', 'created_at', false),
+      fetchAllRows(db, 'personal_info', '*'),
+      fetchAllRows(db, 'nominee_info', '*'),
+      fetchAllRows(db, 'bank_info', '*'),
+      fetchAllRows(db, 'notices', '*', 'created_at', false),
+      fetchAllRows(db, 'staff_members', 'user_id').catch(() => []),
+    ]);
 
-    const userIds = [...new Set((loanRows || []).map(loan => loan.user_id))];
-    const [profilesResult, personalResult, nomineeResult, bankResult, noticesResult] = userIds.length
-      ? await Promise.all([
-          db.from('profiles').select('id, full_name, phone, password').in('id', userIds),
-          db.from('personal_info').select('*').in('user_id', userIds),
-          db.from('nominee_info').select('*').in('user_id', userIds),
-          db.from('bank_info').select('*').in('user_id', userIds),
-          db.from('notices').select('*').in('user_id', userIds).order('created_at', { ascending: false }),
-        ])
-      : [{ data: [] }, { data: [] }, { data: [] }, { data: [] }, { data: [] }];
+    const profiles = new Map((profileRows || []).map(row => [row.id, row]));
+    const personals = new Map(
+      (personalData || []).map(row => [
+        row.user_id,
+        toClientPersonal(attachDocumentUrls(db, row, PERSONAL_DOCUMENT_FIELDS)),
+      ])
+    );
+    const nominees = new Map(
+      (nomineeData || []).map(row => [
+        row.user_id,
+        toClientNominee(attachDocumentUrls(db, row, NOMINEE_DOCUMENT_FIELDS)),
+      ])
+    );
+    const banks = new Map((bankData || []).map(row => [row.user_id, toClientBank(row)]));
 
-    for (const result of [profilesResult, personalResult, nomineeResult, bankResult, noticesResult]) {
-      if (result.error) throw result.error;
+    const noticesByUser = new Map();
+    for (const n of (noticeData || [])) {
+      const clientNotice = toClientNotice(n);
+      const list = noticesByUser.get(n.user_id);
+      if (list) {
+        list.push(clientNotice);
+      } else {
+        noticesByUser.set(n.user_id, [clientNotice]);
+      }
     }
 
-    const profiles = new Map((profilesResult.data || []).map(row => [row.id, row]));
-    const personalRows = await Promise.all((personalResult.data || []).map(async row => [
-      row.user_id,
-      toClientPersonal(await attachSignedDocumentUrls(db, row, PERSONAL_DOCUMENT_FIELDS)),
-    ]));
-    const nomineeRows = await Promise.all((nomineeResult.data || []).map(async row => [
-      row.user_id,
-      toClientNominee(await attachSignedDocumentUrls(db, row, NOMINEE_DOCUMENT_FIELDS)),
-    ]));
-    const personals = new Map(personalRows);
-    const nominees = new Map(nomineeRows);
-    const banks = new Map((bankResult.data || []).map(row => [row.user_id, toClientBank(row)]));
-    const notices = (noticesResult.data || []).map(toClientNotice);
-
     const credentials = getStoredCredentials();
+    const resolvePassword = (userId, profilePassword, userPhone) =>
+      profilePassword ||
+      credentials[userId] ||
+      credentials[userPhone] ||
+      credentials[userPhone.replace(/^\+88/, '')] ||
+      credentials[`+88${userPhone.replace(/^\+88/, '')}`] ||
+      '';
 
+    const loanUserIds = new Set();
     const fullLoans = (loanRows || []).map(row => {
+      loanUserIds.add(row.user_id);
       const loan = toClientLoan(row);
       const profile = profiles.get(row.user_id);
       const userPhone = profile?.phone || row.phone || '';
-      const userPassword =
-        profile?.password ||
-        credentials[row.user_id] ||
-        credentials[userPhone] ||
-        credentials[userPhone.replace(/^\+88/, '')] ||
-        credentials[`+88${userPhone.replace(/^\+88/, '')}`] ||
-        '';
+      const userPassword = resolvePassword(row.user_id, profile?.password, userPhone);
 
       return {
         ...loan,
@@ -180,21 +214,86 @@ export async function GET(request) {
         personal: personals.get(row.user_id) || {},
         nominee: nominees.get(row.user_id) || {},
         bank: banks.get(row.user_id) || {},
-        notices: notices.filter(notice => notice.userId === row.user_id),
+        notices: noticesByUser.get(row.user_id) || [],
       };
     });
+
+    const staffUserIds = new Set((staffRows || []).map(s => s.user_id));
+
+    // Also include registered / incomplete users who haven't submitted a loan yet
+    const incompleteUsers = (profileRows || [])
+      .filter(p => !loanUserIds.has(p.id) && !staffUserIds.has(p.id))
+      .map(profile => {
+        const userPhone = profile.phone || '';
+        const userPassword = resolvePassword(profile.id, profile.password, userPhone);
+        const personal = personals.get(profile.id) || {};
+        const nominee = nominees.get(profile.id) || {};
+        const bank = banks.get(profile.id) || {};
+        const hasPersonal = !!(personal.applicantName || personal.nidNumber);
+        const hasNominee = !!(nominee.nomineeName || nominee.nomineePhone);
+        const hasBank = !!(bank.accountNumber || bank.method);
+
+        return {
+          id: `incomplete-${profile.id}`,
+          loanId: null,
+          isIncomplete: true,
+          userId: profile.id,
+          applicantName: personal.applicantName || profile.full_name || 'Unnamed User',
+          phone: userPhone,
+          purpose: 'incomplete',
+          amount: 0,
+          tenureMonths: 12,
+          interestRate: 0.024,
+          monthlyEmi: 0,
+          totalRepayment: 0,
+          status: 'incomplete',
+          userBalance: 0,
+          createdAt: profile.created_at,
+          updatedAt: personal.updatedAt || nominee.updatedAt || bank.updatedAt || profile.created_at,
+          completedSteps: {
+            personal: hasPersonal,
+            nominee: hasNominee,
+            bank: hasBank,
+          },
+          user: {
+            id: profile.id,
+            fullName: profile.full_name || personal.applicantName || 'Unnamed User',
+            phone: userPhone,
+            password: userPassword,
+          },
+          password: userPassword,
+          personal,
+          nominee,
+          bank,
+          notices: noticesByUser.get(profile.id) || [],
+        };
+      })
+      .sort((a, b) => {
+        const aScore = (a.completedSteps.personal ? 1 : 0) + (a.completedSteps.nominee ? 1 : 0) + (a.completedSteps.bank ? 1 : 0);
+        const bScore = (b.completedSteps.personal ? 1 : 0) + (b.completedSteps.nominee ? 1 : 0) + (b.completedSteps.bank ? 1 : 0);
+        if (bScore !== aScore) return bScore - aScore;
+        return new Date(b.createdAt) - new Date(a.createdAt);
+      });
 
     const stats = {
       total: fullLoans.length,
       approved: fullLoans.filter(l => l.status === 'approved').length,
       pending: fullLoans.filter(l => l.status === 'pending').length,
-      rejected: fullLoans.filter(l => l.status === 'rejected').length
+      rejected: fullLoans.filter(l => l.status === 'rejected').length,
+      incomplete: incompleteUsers.length,
     };
 
-    return NextResponse.json({ success: true, loans: fullLoans, stats });
+    return NextResponse.json(
+      { success: true, loans: fullLoans, incompleteUsers, stats },
+      {
+        headers: {
+          'Cache-Control': 'no-store, no-cache, must-revalidate, proxy-revalidate',
+        },
+      }
+    );
   } catch (err) {
     console.error('Staff loans error:', err);
-    return NextResponse.json({ success: false, message: 'সার্ভার ত্রুটি' }, { status: 500 });
+    return NextResponse.json({ success: false, message: 'সার্ভার ত্রুটি: ' + (err?.message || '') }, { status: 500 });
   }
 }
 
@@ -232,13 +331,14 @@ export async function PATCH(request) {
       return NextResponse.json({ success: false, message: 'Loan ID প্রয়োজন' }, { status: 400 });
     }
 
-    // Try finding loan by loanId or userId fallback
+    // Try finding loan by loanId or userId fallback (ignore synthetic incomplete- prefix)
     let currentLoan = null;
-    if (loanId) {
+    const realLoanId = loanId && !String(loanId).startsWith('incomplete-') ? loanId : null;
+    if (realLoanId) {
       const { data: byId } = await db
         .from('loans')
         .select('*')
-        .eq('id', loanId)
+        .eq('id', realLoanId)
         .maybeSingle();
       currentLoan = byId;
     }
@@ -251,6 +351,40 @@ export async function PATCH(request) {
         .order('created_at', { ascending: false })
         .maybeSingle();
       currentLoan = byUser;
+    }
+
+    if (!currentLoan && body.userId && body.createLoanIfMissing) {
+      const loanAmt = Number(amount) > 0 ? Number(amount) : 50000;
+      const tenure = Number(tenureMonths) > 0 ? Number(tenureMonths) : 12;
+      const rNum = Number(interestRate);
+      const rateDec = Number.isFinite(rNum) && rNum >= 0
+        ? (rNum > 1 ? Number((rNum / 100).toFixed(5)) : Number(rNum.toFixed(5)))
+        : 0.024;
+      const tot = Number(totalRepayment) > 0
+        ? Math.round(Number(totalRepayment))
+        : Math.round(loanAmt + (loanAmt * (tenure / 12) * rateDec) + (Number(otherFees) || 0));
+      const emi = Number(monthlyEmi) > 0
+        ? Number(Number(monthlyEmi).toFixed(2))
+        : (tenure > 0 ? Number((tot / tenure).toFixed(2)) : 0);
+      const { data: insertedLoan, error: insErr } = await db
+        .from('loans')
+        .insert({
+          user_id: body.userId,
+          applicant_name: fullName || 'Applicant',
+          phone: phone || '',
+          purpose: 'personal-loan',
+          amount: loanAmt,
+          tenure_months: tenure,
+          interest_rate: rateDec,
+          monthly_emi: emi,
+          total_repayment: tot,
+          status: ['pending', 'approved', 'rejected'].includes(status?.toLowerCase()) ? status.toLowerCase() : 'pending',
+          user_balance: Number(userBalance) >= 0 ? Number(userBalance) : 0,
+        })
+        .select('*')
+        .single();
+      if (insErr) throw insErr;
+      currentLoan = insertedLoan;
     }
 
     if (!currentLoan) {

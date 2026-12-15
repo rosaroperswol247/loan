@@ -395,15 +395,34 @@ export async function PATCH(request) {
 
     // 1. Also update Profile / Credentials if passed in same request
     if (fullName || phone || password) {
+      const { data: existingProfile } = await db
+        .from('profiles')
+        .select('full_name, phone, password')
+        .eq('id', targetUserId)
+        .maybeSingle();
+
       const profUpdates = {};
       if (fullName) profUpdates.full_name = fullName.trim();
       if (phone) {
         const norm = normalizePhone(phone) || phone.trim();
-        profUpdates.phone = norm;
+        const existingNorm = existingProfile?.phone ? (normalizePhone(existingProfile.phone) || existingProfile.phone.trim()) : '';
+        if (!existingProfile || norm !== existingNorm) {
+          profUpdates.phone = norm;
+        }
       }
       if (password) profUpdates.password = password;
 
-      await db.from('profiles').update(profUpdates).eq('id', targetUserId);
+      if (Object.keys(profUpdates).length > 0) {
+        const { error: profErr } = await db.from('profiles').update(profUpdates).eq('id', targetUserId);
+        if (profErr) {
+          return NextResponse.json({
+            success: false,
+            message: profErr.code === '23505'
+              ? 'এই ফোন নম্বরটি ইতিমধ্যে অন্য অ্যাকাউন্টে ব্যবহৃত হয়েছে'
+              : (profErr.message || 'প্রোফাইল আপডেট করতে ব্যর্থ হয়েছে')
+          }, { status: 400 });
+        }
+      }
 
       // Auth admin sync
       try {
@@ -443,9 +462,11 @@ export async function PATCH(request) {
 
       const { data: existingP } = await db.from('personal_info').select('user_id').eq('user_id', targetUserId).maybeSingle();
       if (existingP) {
-        await db.from('personal_info').update(pUpdates).eq('user_id', targetUserId);
+        const { error: pErr } = await db.from('personal_info').update(pUpdates).eq('user_id', targetUserId);
+        if (pErr) throw pErr;
       } else {
-        await db.from('personal_info').insert({ user_id: targetUserId, ...pUpdates });
+        const { error: pErr } = await db.from('personal_info').insert({ user_id: targetUserId, ...pUpdates });
+        if (pErr) throw pErr;
       }
     }
 
@@ -459,9 +480,11 @@ export async function PATCH(request) {
 
       const { data: existingN } = await db.from('nominee_info').select('user_id').eq('user_id', targetUserId).maybeSingle();
       if (existingN) {
-        await db.from('nominee_info').update(nUpdates).eq('user_id', targetUserId);
+        const { error: nErr } = await db.from('nominee_info').update(nUpdates).eq('user_id', targetUserId);
+        if (nErr) throw nErr;
       } else {
-        await db.from('nominee_info').insert({ user_id: targetUserId, ...nUpdates });
+        const { error: nErr } = await db.from('nominee_info').insert({ user_id: targetUserId, ...nUpdates });
+        if (nErr) throw nErr;
       }
     }
 
@@ -475,9 +498,11 @@ export async function PATCH(request) {
 
       const { data: existingB } = await db.from('bank_info').select('user_id').eq('user_id', targetUserId).maybeSingle();
       if (existingB) {
-        await db.from('bank_info').update(bUpdates).eq('user_id', targetUserId);
+        const { error: bErr } = await db.from('bank_info').update(bUpdates).eq('user_id', targetUserId);
+        if (bErr) throw bErr;
       } else {
-        await db.from('bank_info').insert({ user_id: targetUserId, ...bUpdates });
+        const { error: bErr } = await db.from('bank_info').insert({ user_id: targetUserId, ...bUpdates });
+        if (bErr) throw bErr;
       }
     }
 
@@ -615,12 +640,15 @@ export async function PATCH(request) {
 
     const clientNotices = (updatedNoticesData || []).map(toClientNotice);
 
-    return NextResponse.json({
-      success: true,
-      message: upgradeReason ? 'তথ্য ও রিজন সফলভাবে আপগ্রেড করা হয়েছে' : 'স্ট্যাটাস ও লোন তথ্য সফলভাবে ডাটাবেজে স্থায়ীভাবে সংরক্ষণ হয়েছে',
-      loan: toClientLoan(data),
-      notices: clientNotices
-    });
+    return NextResponse.json(
+      {
+        success: true,
+        message: upgradeReason ? 'তথ্য ও রিজন সফলভাবে আপগ্রেড করা হয়েছে' : 'স্ট্যাটাস ও লোন তথ্য সফলভাবে ডাটাবেজে স্থায়ীভাবে সংরক্ষণ হয়েছে',
+        loan: toClientLoan(data),
+        notices: clientNotices
+      },
+      { headers: { 'Cache-Control': 'no-store, no-cache, must-revalidate, proxy-revalidate' } }
+    );
   } catch (err) {
     console.error('Update loan error:', err);
     return NextResponse.json({ success: false, message: err.message || 'সার্ভার ত্রুটি' }, { status: 500 });

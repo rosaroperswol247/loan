@@ -43,7 +43,8 @@ export async function POST(request) {
   try {
     const body = await request.json();
     const { userId, loanId, title, reason, amountToPay, description, message, isUpgrade } = body;
-    const { supabase, user, staffRole } = await getAuthContext(request);
+    const { supabase, adminSupabase, user, staffRole } = await getAuthContext(request);
+    const db = adminSupabase || supabase;
     if (!user) return unauthorizedResponse();
     if (!staffRole) return forbiddenResponse();
 
@@ -53,7 +54,7 @@ export async function POST(request) {
     }
 
     // Automatically delete all previous notices for this user so ONLY the current upgraded notice exists
-    await supabase
+    await db
       .from('notices')
       .delete()
       .eq('user_id', userId);
@@ -65,7 +66,7 @@ export async function POST(request) {
       status: 'pending'
     });
 
-    const { data, error } = await supabase
+    const { data, error } = await db
       .from('notices')
       .insert({
         user_id: userId,
@@ -97,7 +98,8 @@ export async function POST(request) {
 
 export async function PATCH(request) {
   try {
-    const { supabase, user, staffRole } = await getAuthContext(request);
+    const { supabase, adminSupabase, user, staffRole } = await getAuthContext(request);
+    const db = adminSupabase || supabase;
     if (!user) return unauthorizedResponse();
     if (!staffRole) return forbiddenResponse();
 
@@ -108,7 +110,7 @@ export async function PATCH(request) {
     }
 
     const nextStatus = status === 'read' ? 'approved' : status;
-    const { data, error } = await supabase
+    const { data, error } = await db
       .from('notices')
       .update({ status: nextStatus })
       .eq('id', id)
@@ -118,7 +120,7 @@ export async function PATCH(request) {
     if (error) throw error;
 
     // Fetch all updated notices for this user
-    const { data: allNoticesData } = await supabase
+    const { data: allNoticesData } = await db
       .from('notices')
       .select('*')
       .eq('user_id', data.user_id)
@@ -138,7 +140,8 @@ export async function PATCH(request) {
 
 export async function DELETE(request) {
   try {
-    const { supabase, user, staffRole } = await getAuthContext(request);
+    const { supabase, adminSupabase, user, staffRole } = await getAuthContext(request);
+    const db = adminSupabase || supabase;
     if (!user) return unauthorizedResponse();
     if (!staffRole) return forbiddenResponse();
 
@@ -149,18 +152,18 @@ export async function DELETE(request) {
       return NextResponse.json({ success: false, message: 'Notice ID প্রয়োজন' }, { status: 400 });
     }
 
-    const { data: targetNotice } = await supabase
+    const { data: targetNotice } = await db
       .from('notices')
       .select('user_id')
       .eq('id', noticeId)
       .maybeSingle();
 
-    const { error } = await supabase.from('notices').delete().eq('id', noticeId);
+    const { error } = await db.from('notices').delete().eq('id', noticeId);
     if (error) throw error;
 
     let remainingNotices = [];
     if (targetNotice?.user_id) {
-      const { data: rem } = await supabase
+      const { data: rem } = await db
         .from('notices')
         .select('*')
         .eq('user_id', targetNotice.user_id)

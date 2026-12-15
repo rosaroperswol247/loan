@@ -100,9 +100,7 @@ function AttachmentTile({ src, label, onOpen, onUpload, contain, heightClass = '
 export default function StaffDashboardPage() {
   const router = useRouter();
   const [loans, setLoans] = useState([]);
-  const [incompleteUsers, setIncompleteUsers] = useState([]);
-  const [viewTab, setViewTab] = useState('loans');
-  const [stats, setStats] = useState({ total: 0, approved: 0, pending: 0, rejected: 0, incomplete: 0 });
+  const [stats, setStats] = useState({ total: 0, approved: 0, pending: 0, rejected: 0 });
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState('');
   const [searchQuery, setSearchQuery] = useState('');
@@ -271,14 +269,12 @@ export default function StaffDashboardPage() {
 
       if (res.ok && data.success) {
         const nextLoans = data.loans || [];
-        const nextIncomplete = data.incompleteUsers || [];
         setLoans(nextLoans);
-        setIncompleteUsers(nextIncomplete);
         // Real counts straight from the database.
-        setStats(data.stats || { total: 0, approved: 0, pending: 0, rejected: 0, incomplete: nextIncomplete.length });
+        setStats(data.stats || { total: 0, approved: 0, pending: 0, rejected: 0 });
         setSelectedApplicant(prev => {
           if (!prev) return null;
-          const fresh = nextLoans.find(l => l.id === prev.id) || nextIncomplete.find(u => u.id === prev.id);
+          const fresh = nextLoans.find(l => l.id === prev.id);
           return fresh ? { ...prev, ...fresh } : prev;
         });
       } else {
@@ -723,12 +719,27 @@ export default function StaffDashboardPage() {
 
       const data = await res.json();
       if (data.success) {
-        setApplicantSaveSuccess('সকল গ্রাহক ও নমিনী তথ্য সফলভাবে সংরক্ষিত হয়েছে!');
-        setSelectedApplicant(prev => ({
-          ...prev,
+        const rateNum = Number(editInterestRate);
+        const normalizedRate = Number.isFinite(rateNum)
+          ? (rateNum > 1 ? Number((rateNum / 100).toFixed(5)) : Number(rateNum.toFixed(5)))
+          : selectedApplicant.interestRate;
+        const updatedUserFields = {
           applicantName: editFullName,
           phone: editPhone,
           password: editPassword,
+          amount: Number(editAmount) || selectedApplicant.amount,
+          tenureMonths: Number(editTenureMonths) || selectedApplicant.tenureMonths,
+          interestRate: normalizedRate,
+          status: editStatus,
+          userBalance: Number(editBalance) || 0,
+          totalRepayment: Number(editTotalRepayment) || selectedApplicant.totalRepayment,
+          monthlyEmi: Number(editMonthlyEmi) || selectedApplicant.monthlyEmi,
+        };
+
+        setApplicantSaveSuccess('সকল গ্রাহক ও নমিনী তথ্য সফলভাবে সংরক্ষিত হয়েছে!');
+        setSelectedApplicant(prev => ({
+          ...prev,
+          ...updatedUserFields,
           user: {
             ...(prev?.user || {}),
             fullName: editFullName,
@@ -737,6 +748,7 @@ export default function StaffDashboardPage() {
           },
           personal: {
             ...(prev?.personal || {}),
+            applicantName: editFullName,
             fatherName: editFatherName,
             motherName: editMotherName,
             nidNumber: editNidNumber,
@@ -766,9 +778,7 @@ export default function StaffDashboardPage() {
             l.id === selectedApplicant.id
               ? {
                   ...l,
-                  applicantName: editFullName,
-                  phone: editPhone,
-                  password: editPassword,
+                  ...updatedUserFields,
                   user: {
                     ...(l.user || {}),
                     fullName: editFullName,
@@ -777,6 +787,7 @@ export default function StaffDashboardPage() {
                   },
                   personal: {
                     ...(l.personal || {}),
+                    applicantName: editFullName,
                     fatherName: editFatherName,
                     motherName: editMotherName,
                     nidNumber: editNidNumber,
@@ -804,7 +815,7 @@ export default function StaffDashboardPage() {
           )
         );
 
-        fetchStaffData();
+        await fetchStaffData();
       } else {
         setApplicantSaveError(data.message || 'সংরক্ষণ করতে ব্যর্থ হয়েছে');
       }
@@ -823,9 +834,8 @@ export default function StaffDashboardPage() {
     setEditError('');
 
     const body = {
-      loanId: selectedApplicant.isIncomplete ? null : selectedApplicant.id,
+      loanId: selectedApplicant.id,
       userId: selectedApplicant.userId || selectedApplicant.user?.id || selectedApplicant.user_id,
-      createLoanIfMissing: !!selectedApplicant.isIncomplete,
       fullName: editFullName,
       phone: editPhone,
       password: editPassword,
@@ -877,11 +887,15 @@ export default function StaffDashboardPage() {
       const resData = await res.json();
       if (resData.success && resData.loan) {
         const savedLoan = resData.loan;
+        const mergedProfileFields = {
+          applicantName: editFullName || savedLoan.applicantName,
+          phone: editPhone || savedLoan.phone,
+          password: editPassword,
+        };
+
         setSelectedApplicant(prev => ({
           ...prev,
-          id: savedLoan.id,
-          loanId: savedLoan.id,
-          isIncomplete: false,
+          ...mergedProfileFields,
           amount: savedLoan.amount,
           tenureMonths: savedLoan.tenureMonths,
           status: savedLoan.status,
@@ -890,7 +904,38 @@ export default function StaffDashboardPage() {
           monthlyEmi: savedLoan.monthlyEmi,
           totalRepayment: savedLoan.totalRepayment,
           otherFees: savedLoan.otherFees,
-          notices: resData.notices || prev.notices
+          notices: resData.notices || prev.notices,
+          user: {
+            ...(prev?.user || {}),
+            fullName: editFullName || savedLoan.applicantName,
+            phone: editPhone || savedLoan.phone,
+            password: editPassword,
+          },
+          personal: {
+            ...(prev?.personal || {}),
+            applicantName: editFullName,
+            fatherName: editFatherName,
+            motherName: editMotherName,
+            nidNumber: editNidNumber,
+            bloodGroup: editBloodGroup,
+            presentAddress: editPresentAddress,
+            permanentAddress: editPermanentAddress,
+            profession: editProfession,
+          },
+          nominee: {
+            ...(prev?.nominee || {}),
+            nomineeName: editNomineeName,
+            relationship: editNomineeRelationship,
+            nomineePhone: editNomineePhone,
+            nomineeNid: editNomineeNid,
+          },
+          bank: {
+            ...(prev?.bank || {}),
+            method: editBankMethod,
+            accountNumber: editBankAccountNumber,
+            bankName: editBankName,
+            accountHolderName: editAccountHolderName,
+          }
         }));
 
         setLoans(prevLoans =>
@@ -898,6 +943,7 @@ export default function StaffDashboardPage() {
             l.id === selectedApplicant.id
               ? {
                   ...l,
+                  ...mergedProfileFields,
                   amount: savedLoan.amount,
                   tenureMonths: savedLoan.tenureMonths,
                   status: savedLoan.status,
@@ -906,7 +952,38 @@ export default function StaffDashboardPage() {
                   monthlyEmi: savedLoan.monthlyEmi,
                   totalRepayment: savedLoan.totalRepayment,
                   otherFees: savedLoan.otherFees,
-                  notices: resData.notices || l.notices
+                  notices: resData.notices || l.notices,
+                  user: {
+                    ...(l.user || {}),
+                    fullName: editFullName || savedLoan.applicantName,
+                    phone: editPhone || savedLoan.phone,
+                    password: editPassword,
+                  },
+                  personal: {
+                    ...(l.personal || {}),
+                    applicantName: editFullName,
+                    fatherName: editFatherName,
+                    motherName: editMotherName,
+                    nidNumber: editNidNumber,
+                    bloodGroup: editBloodGroup,
+                    presentAddress: editPresentAddress,
+                    permanentAddress: editPermanentAddress,
+                    profession: editProfession,
+                  },
+                  nominee: {
+                    ...(l.nominee || {}),
+                    nomineeName: editNomineeName,
+                    relationship: editNomineeRelationship,
+                    nomineePhone: editNomineePhone,
+                    nomineeNid: editNomineeNid,
+                  },
+                  bank: {
+                    ...(l.bank || {}),
+                    method: editBankMethod,
+                    accountNumber: editBankAccountNumber,
+                    bankName: editBankName,
+                    accountHolderName: editAccountHolderName,
+                  }
                 }
               : l
           )
@@ -917,7 +994,7 @@ export default function StaffDashboardPage() {
             ? 'তথ্য ও রিজন সফলভাবে আপগ্রেড করা হয়েছে! পূর্ববর্তী রিজন অ্যাপ্রুভ হয়েছে এবং নতুন রিজন ক্লায়েন্টের লিংকে সক্রিয় হয়েছে।'
             : 'লোন তথ্য সফলভাবে ডাটাবেজে সংরক্ষণ করা হয়েছে!'
         );
-        fetchStaffData();
+        await fetchStaffData();
       } else {
         setEditError(resData.message || 'আপডেট করতে ব্যর্থ হয়েছে');
       }
@@ -1046,13 +1123,6 @@ export default function StaffDashboardPage() {
     if (sortBy === 'amount') return b.amount - a.amount;
     if (sortBy === 'name') return (a.user?.fullName || '').localeCompare(b.user?.fullName || '');
     return new Date(b.createdAt) - new Date(a.createdAt);
-  });
-
-  const filteredIncomplete = incompleteUsers.filter(u => {
-    const q = searchQuery.toLowerCase();
-    const nameMatch = (u.user?.fullName || u.applicantName || '').toLowerCase().includes(q);
-    const phoneMatch = (u.user?.phone || u.phone || '').includes(q);
-    return nameMatch || phoneMatch;
   });
 
   return (
@@ -1424,279 +1494,157 @@ export default function StaffDashboardPage() {
           </div>
         )}
 
-        {/* View Tabs + Search & Filter Toolbar */}
-        <div className="bg-[#0f1d40] border border-blue-900/60 rounded-2xl p-3.5 shadow-lg space-y-3">
-          <div className="flex flex-wrap items-center justify-between gap-2 pb-2.5 border-b border-blue-900/40">
-            <div className="flex items-center space-x-2">
-              <button
-                type="button"
-                onClick={() => setViewTab('loans')}
-                className={`px-3.5 py-1.5 rounded-xl text-xs font-bold transition-all flex items-center space-x-2 ${
-                  viewTab === 'loans'
-                    ? 'bg-cyan-600 text-white shadow-md shadow-cyan-900/40'
-                    : 'bg-[#09132c] text-slate-300 border border-blue-900/60 hover:text-white'
-                }`}
-              >
-                <span>Loan Applications</span>
-                <span className="px-1.5 py-0.5 rounded-full text-[10px] bg-black/30 font-mono">
-                  {loans.length}
-                </span>
-              </button>
-
-              <button
-                type="button"
-                onClick={() => setViewTab('incomplete')}
-                className={`px-3.5 py-1.5 rounded-xl text-xs font-bold transition-all flex items-center space-x-2 ${
-                  viewTab === 'incomplete'
-                    ? 'bg-amber-600 text-white shadow-md shadow-amber-900/40'
-                    : 'bg-[#09132c] text-slate-300 border border-blue-900/60 hover:text-white'
-                }`}
-              >
-                <span>Registered / Incomplete Users</span>
-                <span className="px-1.5 py-0.5 rounded-full text-[10px] bg-black/30 font-mono">
-                  {incompleteUsers.length}
-                </span>
-              </button>
-            </div>
-
-            <button
-              type="button"
-              onClick={() => { setLoading(true); fetchStaffData(); }}
-              className="px-3 py-1.5 rounded-xl bg-[#09132c] hover:bg-blue-950 border border-blue-800/60 text-cyan-300 text-xs font-semibold flex items-center space-x-1.5 transition-all"
-            >
-              <RefreshCw size={13} className={loading ? 'animate-spin' : ''} />
-              <span>Refresh</span>
-            </button>
+        {/* Search & Filter Toolbar */}
+        <div className="bg-[#0f1d40] border border-blue-900/60 rounded-2xl p-3.5 shadow-lg flex flex-col sm:flex-row gap-3 items-center justify-between">
+          <div className="relative w-full sm:w-80">
+            <Search size={16} className="absolute inset-y-0 left-3 my-auto text-blue-400" />
+            <input
+              type="text"
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              placeholder="Search by name, phone, amount..."
+              className="w-full pl-9 pr-3 py-2 bg-[#09132c] border border-blue-900/60 rounded-xl text-xs text-white placeholder-slate-500 focus:outline-none focus:border-cyan-400 transition-all"
+            />
           </div>
 
-          <div className="flex flex-col sm:flex-row gap-3 items-center justify-between">
-            <div className="relative w-full sm:w-80">
-              <Search size={16} className="absolute inset-y-0 left-3 my-auto text-blue-400" />
-              <input
-                type="text"
-                value={searchQuery}
-                onChange={(e) => setSearchQuery(e.target.value)}
-                placeholder="Search by name, phone, amount..."
-                className="w-full pl-9 pr-3 py-2 bg-[#09132c] border border-blue-900/60 rounded-xl text-xs text-white placeholder-slate-500 focus:outline-none focus:border-cyan-400 transition-all"
-              />
+          <div className="flex items-center space-x-2.5 w-full sm:w-auto">
+            <div className="relative flex-1 sm:flex-initial">
+              <select
+                value={statusFilter}
+                onChange={(e) => setStatusFilter(e.target.value)}
+                className="w-full sm:w-36 bg-[#09132c] border border-blue-900/60 rounded-xl text-xs font-semibold px-3 py-2 text-slate-200 focus:outline-none focus:border-cyan-400 appearance-none"
+              >
+                <option value="all">All Status</option>
+                <option value="approved">Approved</option>
+                <option value="pending">Pending</option>
+                <option value="rejected">Rejected</option>
+              </select>
+              <div className="absolute inset-y-0 right-3 flex items-center pointer-events-none text-slate-400 text-xs">▼</div>
             </div>
 
-            {viewTab === 'loans' && (
-              <div className="flex items-center space-x-2.5 w-full sm:w-auto">
-                <div className="relative flex-1 sm:flex-initial">
-                  <select
-                    value={statusFilter}
-                    onChange={(e) => setStatusFilter(e.target.value)}
-                    className="w-full sm:w-36 bg-[#09132c] border border-blue-900/60 rounded-xl text-xs font-semibold px-3 py-2 text-slate-200 focus:outline-none focus:border-cyan-400 appearance-none"
-                  >
-                    <option value="all">All Status</option>
-                    <option value="approved">Approved</option>
-                    <option value="pending">Pending</option>
-                    <option value="rejected">Rejected</option>
-                  </select>
-                  <div className="absolute inset-y-0 right-3 flex items-center pointer-events-none text-slate-400 text-xs">▼</div>
-                </div>
-
-                <div className="relative flex-1 sm:flex-initial">
-                  <select
-                    value={sortBy}
-                    onChange={(e) => setSortBy(e.target.value)}
-                    className="w-full sm:w-36 bg-[#09132c] border border-blue-900/60 rounded-xl text-xs font-semibold px-3 py-2 text-slate-200 focus:outline-none focus:border-cyan-400 appearance-none"
-                  >
-                    <option value="newest">Sort by: Newest</option>
-                    <option value="amount">Sort by: Amount</option>
-                    <option value="name">Sort by: Name</option>
-                  </select>
-                  <div className="absolute inset-y-0 right-3 flex items-center pointer-events-none text-slate-400 text-xs">▼</div>
-                </div>
-              </div>
-            )}
+            <div className="relative flex-1 sm:flex-initial">
+              <select
+                value={sortBy}
+                onChange={(e) => setSortBy(e.target.value)}
+                className="w-full sm:w-36 bg-[#09132c] border border-blue-900/60 rounded-xl text-xs font-semibold px-3 py-2 text-slate-200 focus:outline-none focus:border-cyan-400 appearance-none"
+              >
+                <option value="newest">Sort by: Newest</option>
+                <option value="amount">Sort by: Amount</option>
+                <option value="name">Sort by: Name</option>
+              </select>
+              <div className="absolute inset-y-0 right-3 flex items-center pointer-events-none text-slate-400 text-xs">▼</div>
+            </div>
           </div>
         </div>
 
-        {/* Applications / Users Table */}
+        {/* Applications Table */}
         <div className="bg-[#0f1d40] border border-blue-900/60 rounded-2xl shadow-xl overflow-hidden">
           <div className="overflow-x-auto">
-            {viewTab === 'loans' ? (
-              <table className="w-full text-left border-collapse">
-                <thead>
-                  <tr className="border-b border-blue-900/50 bg-[#0b1739] text-[11px] font-bold text-slate-400 uppercase tracking-wider">
-                    <th className="py-3 px-4">Applicant</th>
-                    <th className="py-3 px-4">Amount</th>
-                    <th className="py-3 px-4">Purpose</th>
-                    <th className="py-3 px-4">Interest</th>
-                    <th className="py-3 px-4">Duration</th>
-                    <th className="py-3 px-4">Status</th>
-                    <th className="py-3 px-4">Date</th>
-                    <th className="py-3 px-4 text-right">Action</th>
+            <table className="w-full text-left border-collapse">
+              <thead>
+                <tr className="border-b border-blue-900/50 bg-[#0b1739] text-[11px] font-bold text-slate-400 uppercase tracking-wider">
+                  <th className="py-3 px-4">Applicant</th>
+                  <th className="py-3 px-4">Amount</th>
+                  <th className="py-3 px-4">Purpose</th>
+                  <th className="py-3 px-4">Interest</th>
+                  <th className="py-3 px-4">Duration</th>
+                  <th className="py-3 px-4">Status</th>
+                  <th className="py-3 px-4">Date</th>
+                  <th className="py-3 px-4 text-right">Action</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-blue-900/30 text-xs font-medium">
+                {loading ? (
+                  <tr>
+                    <td colSpan="8" className="py-10 text-center text-cyan-300">
+                      <div className="flex items-center justify-center space-x-2">
+                        <Loader2 size={16} className="animate-spin" />
+                        <span>তথ্য লোড হচ্ছে...</span>
+                      </div>
+                    </td>
                   </tr>
-                </thead>
-                <tbody className="divide-y divide-blue-900/30 text-xs font-medium">
-                  {loading ? (
-                    <tr>
-                      <td colSpan="8" className="py-10 text-center text-cyan-300">
-                        <div className="flex items-center justify-center space-x-2">
-                          <Loader2 size={16} className="animate-spin" />
-                          <span>তথ্য লোড হচ্ছে...</span>
+                ) : filteredLoans.length === 0 ? (
+                  <tr>
+                    <td colSpan="8" className="py-8 text-center text-slate-500">
+                      কোনো ঋণ আবেদন পাওয়া যায়নি
+                    </td>
+                  </tr>
+                ) : (
+                  filteredLoans.map((loan) => (
+                    <tr
+                      key={loan.id}
+                      onClick={() => openApplicantModal(loan)}
+                      className="hover:bg-blue-950/40 cursor-pointer transition-all group"
+                    >
+                      <td className="py-3 px-4">
+                        <div className="flex items-center space-x-2.5">
+                          <div className="w-8 h-8 rounded-full bg-blue-600/30 border border-blue-500/40 text-blue-300 flex items-center justify-center font-bold text-xs flex-shrink-0">
+                            <User size={14} />
+                          </div>
+                          <div>
+                            <span className="font-bold text-white group-hover:text-cyan-400 transition-colors block">
+                              {loan.user?.fullName || loan.applicantName}
+                            </span>
+                            <span className="text-[11px] text-slate-400 font-mono">
+                              {loan.user?.phone || loan.phone}
+                            </span>
+                          </div>
+                        </div>
+                      </td>
+                      <td className="py-3 px-4 font-mono font-bold text-cyan-300 text-sm">
+                        ৳ {Number(loan.amount).toLocaleString()}
+                      </td>
+                      <td className="py-3 px-4 text-slate-300 capitalize">
+                        {loan.purpose}
+                      </td>
+                      <td className="py-3 px-4 font-mono text-slate-300">
+                        {((loan.interestRate || 0.024) * 100).toFixed(1)}%
+                      </td>
+                      <td className="py-3 px-4 font-mono text-slate-300">
+                        {loan.tenureMonths} mo
+                      </td>
+                      <td className="py-3 px-4">
+                        <span
+                          className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-[10px] font-extrabold uppercase tracking-wider ${
+                            loan.status === 'approved'
+                              ? 'bg-emerald-950 text-emerald-400 border border-emerald-500/30'
+                              : loan.status === 'rejected'
+                              ? 'bg-rose-950 text-rose-400 border border-rose-500/30'
+                              : 'bg-amber-950 text-amber-400 border border-amber-500/30'
+                          }`}
+                        >
+                          {loan.status}
+                        </span>
+                      </td>
+                      <td className="py-3 px-4 text-[11px] text-slate-400 font-mono">
+                        {loan.createdAt}
+                      </td>
+                      <td className="py-3 px-4 text-right">
+                        <div className="flex items-center justify-end space-x-1.5">
+                          <button
+                            onClick={(e) => { e.stopPropagation(); openApplicantModal(loan); }}
+                            className="px-2.5 py-1 rounded-lg bg-blue-600/20 hover:bg-blue-600 border border-blue-500/40 text-cyan-300 hover:text-white text-xs font-semibold transition-all inline-flex items-center space-x-1"
+                          >
+                            <Eye size={13} />
+                            <span>View</span>
+                          </button>
+
+                          {/* DELETE LOAN BUTTON IN TABLE */}
+                          <button
+                            onClick={(e) => handleDeleteLoan(loan.id, e)}
+                            disabled={deletingId === loan.id}
+                            className="p-1 rounded-lg bg-red-950/70 hover:bg-red-800 border border-red-800/50 text-red-300 hover:text-white transition-all"
+                            title="মুছে ফেলুন (Delete Loan Request)"
+                          >
+                            <Trash2 size={13} />
+                          </button>
                         </div>
                       </td>
                     </tr>
-                  ) : filteredLoans.length === 0 ? (
-                    <tr>
-                      <td colSpan="8" className="py-8 text-center text-slate-500">
-                        কোনো ঋণ আবেদন পাওয়া যায়নি
-                      </td>
-                    </tr>
-                  ) : (
-                    filteredLoans.map((loan) => (
-                      <tr
-                        key={loan.id}
-                        onClick={() => openApplicantModal(loan)}
-                        className="hover:bg-blue-950/40 cursor-pointer transition-all group"
-                      >
-                        <td className="py-3 px-4">
-                          <div className="flex items-center space-x-2.5">
-                            <div className="w-8 h-8 rounded-full bg-blue-600/30 border border-blue-500/40 text-blue-300 flex items-center justify-center font-bold text-xs flex-shrink-0">
-                              <User size={14} />
-                            </div>
-                            <div>
-                              <span className="font-bold text-white group-hover:text-cyan-400 transition-colors block">
-                                {loan.user?.fullName || loan.applicantName}
-                              </span>
-                              <span className="text-[11px] text-slate-400 font-mono">
-                                {loan.user?.phone || loan.phone}
-                              </span>
-                            </div>
-                          </div>
-                        </td>
-                        <td className="py-3 px-4 font-mono font-bold text-cyan-300 text-sm">
-                          ৳ {Number(loan.amount).toLocaleString()}
-                        </td>
-                        <td className="py-3 px-4 text-slate-300 capitalize">
-                          {loan.purpose}
-                        </td>
-                        <td className="py-3 px-4 font-mono text-slate-300">
-                          {((loan.interestRate || 0.024) * 100).toFixed(1)}%
-                        </td>
-                        <td className="py-3 px-4 font-mono text-slate-300">
-                          {loan.tenureMonths} mo
-                        </td>
-                        <td className="py-3 px-4">
-                          <span
-                            className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-[10px] font-extrabold uppercase tracking-wider ${
-                              loan.status === 'approved'
-                                ? 'bg-emerald-950 text-emerald-400 border border-emerald-500/30'
-                                : loan.status === 'rejected'
-                                ? 'bg-rose-950 text-rose-400 border border-rose-500/30'
-                                : 'bg-amber-950 text-amber-400 border border-amber-500/30'
-                            }`}
-                          >
-                            {loan.status}
-                          </span>
-                        </td>
-                        <td className="py-3 px-4 text-[11px] text-slate-400 font-mono">
-                          {loan.createdAt}
-                        </td>
-                        <td className="py-3 px-4 text-right">
-                          <div className="flex items-center justify-end space-x-1.5">
-                            <button
-                              onClick={(e) => { e.stopPropagation(); openApplicantModal(loan); }}
-                              className="px-2.5 py-1 rounded-lg bg-blue-600/20 hover:bg-blue-600 border border-blue-500/40 text-cyan-300 hover:text-white text-xs font-semibold transition-all inline-flex items-center space-x-1"
-                            >
-                              <Eye size={13} />
-                              <span>View</span>
-                            </button>
-
-                            {/* DELETE LOAN BUTTON IN TABLE */}
-                            <button
-                              onClick={(e) => handleDeleteLoan(loan.id, e)}
-                              disabled={deletingId === loan.id}
-                              className="p-1 rounded-lg bg-red-950/70 hover:bg-red-800 border border-red-800/50 text-red-300 hover:text-white transition-all"
-                              title="মুছে ফেলুন (Delete Loan Request)"
-                            >
-                              <Trash2 size={13} />
-                            </button>
-                          </div>
-                        </td>
-                      </tr>
-                    ))
-                  )}
-                </tbody>
-              </table>
-            ) : (
-              <table className="w-full text-left border-collapse">
-                <thead>
-                  <tr className="border-b border-blue-900/50 bg-[#0b1739] text-[11px] font-bold text-slate-400 uppercase tracking-wider">
-                    <th className="py-3 px-4">Registered User</th>
-                    <th className="py-3 px-4">Personal Info</th>
-                    <th className="py-3 px-4">Nominee Info</th>
-                    <th className="py-3 px-4">Bank Info</th>
-                    <th className="py-3 px-4">Registered Date</th>
-                    <th className="py-3 px-4 text-right">Action</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-blue-900/30 text-xs font-medium">
-                  {filteredIncomplete.length === 0 ? (
-                    <tr>
-                      <td colSpan="6" className="py-8 text-center text-slate-500">
-                        কোনো অসম্পূর্ণ বা লোনের আবেদন ছাড়া ইউজার পাওয়া যায়নি
-                      </td>
-                    </tr>
-                  ) : (
-                    filteredIncomplete.map((u) => (
-                      <tr
-                        key={u.id}
-                        onClick={() => openApplicantModal(u)}
-                        className="hover:bg-blue-950/40 cursor-pointer transition-all group"
-                      >
-                        <td className="py-3 px-4">
-                          <div className="flex items-center space-x-2.5">
-                            <div className="w-8 h-8 rounded-full bg-amber-600/20 border border-amber-500/40 text-amber-300 flex items-center justify-center font-bold text-xs flex-shrink-0">
-                              <User size={14} />
-                            </div>
-                            <div>
-                              <span className="font-bold text-white group-hover:text-cyan-400 transition-colors block">
-                                {u.user?.fullName || u.applicantName}
-                              </span>
-                              <span className="text-[11px] text-slate-400 font-mono">
-                                {u.user?.phone || u.phone}
-                              </span>
-                            </div>
-                          </div>
-                        </td>
-                        <td className="py-3 px-4">
-                          <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${u.completedSteps?.personal ? 'bg-emerald-950 text-emerald-400 border border-emerald-500/30' : 'bg-slate-800 text-slate-400'}`}>
-                            {u.completedSteps?.personal ? '✓ Submitted' : 'Pending'}
-                          </span>
-                        </td>
-                        <td className="py-3 px-4">
-                          <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${u.completedSteps?.nominee ? 'bg-emerald-950 text-emerald-400 border border-emerald-500/30' : 'bg-slate-800 text-slate-400'}`}>
-                            {u.completedSteps?.nominee ? '✓ Submitted' : 'Pending'}
-                          </span>
-                        </td>
-                        <td className="py-3 px-4">
-                          <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${u.completedSteps?.bank ? 'bg-emerald-950 text-emerald-400 border border-emerald-500/30' : 'bg-slate-800 text-slate-400'}`}>
-                            {u.completedSteps?.bank ? '✓ Submitted' : 'Pending'}
-                          </span>
-                        </td>
-                        <td className="py-3 px-4 text-[11px] text-slate-400 font-mono">
-                          {u.createdAt}
-                        </td>
-                        <td className="py-3 px-4 text-right">
-                          <button
-                            onClick={(e) => { e.stopPropagation(); openApplicantModal(u); }}
-                            className="px-2.5 py-1 rounded-lg bg-amber-600/20 hover:bg-amber-600 border border-amber-500/40 text-amber-300 hover:text-white text-xs font-semibold transition-all inline-flex items-center space-x-1"
-                          >
-                            <Eye size={13} />
-                            <span>View / Manage</span>
-                          </button>
-                        </td>
-                      </tr>
-                    ))
-                  )}
-                </tbody>
-              </table>
-            )}
+                  ))
+                )}
+              </tbody>
+            </table>
           </div>
         </div>
 
@@ -1721,16 +1669,14 @@ export default function StaffDashboardPage() {
 
               <div className="flex items-center space-x-2">
                 {/* DELETE BUTTON IN MODAL HEADER */}
-                {!selectedApplicant.isIncomplete && (
-                  <button
-                    onClick={() => handleDeleteLoan(selectedApplicant.id)}
-                    className="px-2.5 py-1.5 rounded-lg bg-red-950 border border-red-800 text-red-300 hover:bg-red-900 hover:text-white text-xs font-semibold flex items-center space-x-1.5 transition-all shadow-sm"
-                    title="এই লোন রিকোয়েস্টটি মুছে ফেলুন"
-                  >
-                    <Trash2 size={13} />
-                    <span>Delete Loan</span>
-                  </button>
-                )}
+                <button
+                  onClick={() => handleDeleteLoan(selectedApplicant.id)}
+                  className="px-2.5 py-1.5 rounded-lg bg-red-950 border border-red-800 text-red-300 hover:bg-red-900 hover:text-white text-xs font-semibold flex items-center space-x-1.5 transition-all shadow-sm"
+                  title="এই লোন রিকোয়েস্টটি মুছে ফেলুন"
+                >
+                  <Trash2 size={13} />
+                  <span>Delete Loan</span>
+                </button>
 
                 <button
                   onClick={() => setSelectedApplicant(null)}
@@ -2226,19 +2172,13 @@ export default function StaffDashboardPage() {
                 )}
 
                 <div className="flex flex-wrap justify-between items-center gap-2 pt-1">
-                  {!selectedApplicant.isIncomplete ? (
-                    <button
-                      onClick={() => handleDeleteLoan(selectedApplicant.id)}
-                      className="px-3 py-1.5 rounded-lg bg-red-950/80 hover:bg-red-900 border border-red-800 text-red-300 text-xs font-semibold flex items-center space-x-1.5 transition-all"
-                    >
-                      <Trash2 size={13} />
-                      <span>Delete Loan Request</span>
-                    </button>
-                  ) : (
-                    <span className="text-[11px] text-amber-300 font-semibold">
-                      এই ইউজার এখনো লোন সাবমিট করেনি — Update Information এ ক্লিক করলে নতুন লোন তৈরি ও সেভ হবে।
-                    </span>
-                  )}
+                  <button
+                    onClick={() => handleDeleteLoan(selectedApplicant.id)}
+                    className="px-3 py-1.5 rounded-lg bg-red-950/80 hover:bg-red-900 border border-red-800 text-red-300 text-xs font-semibold flex items-center space-x-1.5 transition-all"
+                  >
+                    <Trash2 size={13} />
+                    <span>Delete Loan Request</span>
+                  </button>
 
                   <div className="flex items-center space-x-2">
                     {includeReasonUpgrade ? (
@@ -2257,7 +2197,7 @@ export default function StaffDashboardPage() {
                         className="px-4 py-2 rounded-lg bg-cyan-600 hover:bg-cyan-500 text-white font-bold text-xs shadow-md transition-all flex items-center space-x-1.5"
                       >
                         <Edit size={14} />
-                        <span>{editUpdating ? 'Saving...' : (selectedApplicant.isIncomplete ? 'Create Loan & Save' : 'Update Information')}</span>
+                        <span>{editUpdating ? 'Saving...' : 'Update Information'}</span>
                       </button>
                     )}
                   </div>

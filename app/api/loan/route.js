@@ -39,7 +39,10 @@ export async function GET(request) {
 
     if (error) throw error;
     const allLoans = (data || []).map(toClientLoan);
-    return NextResponse.json({ success: true, loan: allLoans[0] || null, allLoans });
+    return NextResponse.json(
+      { success: true, loan: allLoans[0] || null, allLoans },
+      { headers: { 'Cache-Control': 'no-store, no-cache, must-revalidate, proxy-revalidate' } }
+    );
   } catch (error) {
     console.error('Load loans error:', error);
     return NextResponse.json({ success: false, message: 'সার্ভার ত্রুটি' }, { status: 500 });

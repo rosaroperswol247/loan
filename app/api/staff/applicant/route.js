@@ -41,23 +41,41 @@ export async function PATCH(request) {
       return NextResponse.json({ success: false, message: 'User ID প্রয়োজন' }, { status: 400 });
     }
 
+    const realLoanId = loanId && !String(loanId).startsWith('incomplete-') ? loanId : null;
+
     // 1. Update Profile (Phone, Password, Full Name)
     if (phone || password || fullName) {
+      const { data: existingProfile } = await db
+        .from('profiles')
+        .select('full_name, phone, password')
+        .eq('id', targetUserId)
+        .maybeSingle();
+
       const profileUpdates = {};
       if (fullName) profileUpdates.full_name = fullName.trim();
       if (phone) {
         const norm = normalizePhone(phone) || phone.trim();
-        profileUpdates.phone = norm;
+        const existingNorm = existingProfile?.phone ? (normalizePhone(existingProfile.phone) || existingProfile.phone.trim()) : '';
+        if (!existingProfile || norm !== existingNorm) {
+          profileUpdates.phone = norm;
+        }
       }
       if (password) profileUpdates.password = password;
 
-      const { error: profileError } = await db
-        .from('profiles')
-        .update(profileUpdates)
-        .eq('id', targetUserId);
+      if (Object.keys(profileUpdates).length > 0) {
+        const { error: profileError } = await db
+          .from('profiles')
+          .update(profileUpdates)
+          .eq('id', targetUserId);
 
-      if (profileError) {
-        console.warn('Profile update error:', profileError.message);
+        if (profileError) {
+          return NextResponse.json({
+            success: false,
+            message: profileError.code === '23505'
+              ? 'এই ফোন নম্বরটি ইতিমধ্যে অন্য অ্যাকাউন্টে ব্যবহৃত হয়েছে'
+              : (profileError.message || 'প্রোফাইল আপডেট করতে ব্যর্থ হয়েছে')
+          }, { status: 400 });
+        }
       }
 
       // Also sync to Supabase Auth if admin client is available
@@ -89,13 +107,12 @@ export async function PATCH(request) {
       // Also update applicant_name / phone in loans table
       const loanProfileUpdates = {};
       if (fullName) loanProfileUpdates.applicant_name = fullName.trim();
-      if (phone) loanProfileUpdates.phone = profileUpdates.phone || phone.trim();
+      if (phone) loanProfileUpdates.phone = profileUpdates.phone || normalizePhone(phone) || phone.trim();
       if (Object.keys(loanProfileUpdates).length > 0) {
-        if (loanId) {
-          await db.from('loans').update(loanProfileUpdates).eq('id', loanId);
-        } else {
-          await db.from('loans').update(loanProfileUpdates).eq('user_id', targetUserId);
-        }
+        const { error: loanProfErr } = realLoanId
+          ? await db.from('loans').update(loanProfileUpdates).eq('id', realLoanId)
+          : await db.from('loans').update(loanProfileUpdates).eq('user_id', targetUserId);
+        if (loanProfErr) throw loanProfErr;
       }
     }
 
@@ -140,9 +157,11 @@ export async function PATCH(request) {
         .maybeSingle();
 
       if (existingPersonal) {
-        await db.from('personal_info').update(personalUpdates).eq('user_id', targetUserId);
+        const { error: pErr } = await db.from('personal_info').update(personalUpdates).eq('user_id', targetUserId);
+        if (pErr) throw pErr;
       } else {
-        await db.from('personal_info').insert({ user_id: targetUserId, ...personalUpdates });
+        const { error: pErr } = await db.from('personal_info').insert({ user_id: targetUserId, ...personalUpdates });
+        if (pErr) throw pErr;
       }
     }
 
@@ -179,9 +198,11 @@ export async function PATCH(request) {
         .maybeSingle();
 
       if (existingNominee) {
-        await db.from('nominee_info').update(nomineeUpdates).eq('user_id', targetUserId);
+        const { error: nErr } = await db.from('nominee_info').update(nomineeUpdates).eq('user_id', targetUserId);
+        if (nErr) throw nErr;
       } else {
-        await db.from('nominee_info').insert({ user_id: targetUserId, ...nomineeUpdates });
+        const { error: nErr } = await db.from('nominee_info').insert({ user_id: targetUserId, ...nomineeUpdates });
+        if (nErr) throw nErr;
       }
     }
 
@@ -202,9 +223,11 @@ export async function PATCH(request) {
         .maybeSingle();
 
       if (existingBank) {
-        await db.from('bank_info').update(bankUpdates).eq('user_id', targetUserId);
+        const { error: bErr } = await db.from('bank_info').update(bankUpdates).eq('user_id', targetUserId);
+        if (bErr) throw bErr;
       } else {
-        await db.from('bank_info').insert({ user_id: targetUserId, ...bankUpdates });
+        const { error: bErr } = await db.from('bank_info').insert({ user_id: targetUserId, ...bankUpdates });
+        if (bErr) throw bErr;
       }
     }
 
@@ -236,11 +259,10 @@ export async function PATCH(request) {
 
     if (Object.keys(loanFields).length > 0) {
       loanFields.updated_at = new Date().toISOString();
-      if (loanId) {
-        await db.from('loans').update(loanFields).eq('id', loanId);
-      } else {
-        await db.from('loans').update(loanFields).eq('user_id', targetUserId);
-      }
+      const { error: lErr } = realLoanId
+        ? await db.from('loans').update(loanFields).eq('id', realLoanId)
+        : await db.from('loans').update(loanFields).eq('user_id', targetUserId);
+      if (lErr) throw lErr;
     }
 
     // 6. Handle Direct Document Upload from Staff Modal
